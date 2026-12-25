@@ -1,0 +1,233 @@
+================================================================================
+SMART ORIENTATION BOX (CUBE PROJECT) - COMPLETE TEAM SETUP & RUN GUIDE
+Modes: Mode 0 (Normal) | Mode 1 (Study + Rest) | Mode 2 (Chill / Spotify)
+================================================================================
+
+CRITICAL SAFETY RULE:
+Always build and run Linux kernel modules inside an Ubuntu Virtual Machine
+(VirtualBox or VMware), NEVER on your main laptop OS.
+Before loading modules for the first time, take a VirtualBox Snapshot:
+  VirtualBox -> Snapshots tab -> Take -> name it "Before-Cube-Project"
+
+
+--------------------------------------------------------------------------------
+1. WHAT IS INSIDE THIS PACKAGE (cube_project/)
+--------------------------------------------------------------------------------
+When unzipped into your Home folder (~), you will have ~/cube_project/ with
+these 12 files:
+
+  KERNEL MODULES (Mode 0 & Mode 1):
+    cube_core.h         Shared mode definitions & exported notifier API
+    cube_core.c         Stand-in for Malak's real cube_core.c (testing)
+    study_internal.h    Shared contract between Kenzy & Zeina
+    study_main.c        Zeina - Notifier hub + /proc/cube_study
+    study_pomodoro.c    Zeina - Kernel Pomodoro timer (WORK / REST / IDLE)
+    study_netfilter.c   Kenzy - DNS blocker (blocks distractions during WORK)
+    Makefile            Builds cube_core.ko and cube_study.ko (uses real Tabs)
+
+  CHILL / SPOTIFY MODE (Mode 2) & AUTOMATION:
+    cube_chill.py       Python daemon watching /proc/cube_status for MODE=2
+                        (Dark Mode + Spotify Shuffle + /tmp/cube_now_playing.txt)
+    cube.sh             Unified terminal controller (`cube ...`)
+    setup.sh            One-command automatic installer & builder
+
+  DOCUMENTATION:
+    INSTRUCTIONS.txt    This full setup & testing guide
+    COMMANDS.md         Complete reference for every `cube` & manual command
+
+
+--------------------------------------------------------------------------------
+2. STEP 1: GET THIS ZIP INTO UBUNTU VIA GMAIL (FASTEST METHOD)
+--------------------------------------------------------------------------------
+This is the easiest way for every team member—no VirtualBox Drag & Drop needed:
+
+  1. On your phone or Windows laptop, email `cube_project-v3.zip` to yourself
+     (or to the whole team on Gmail).
+  2. Start your Ubuntu VM and open Firefox (left dock).
+  3. Go to https://mail.google.com and sign in to your Gmail.
+  4. Open the email and click the Download icon on `cube_project-v3.zip`.
+     -> Firefox automatically saves it to ~/Downloads/cube_project-v3.zip.
+  5. Open the Ubuntu Terminal (press Ctrl + Alt + T) and confirm the file is there:
+
+       ls -la ~/Downloads/cube_project*.zip
+
+     Expected: Prints the ZIP filename and size (~13-15 KB).
+
+
+--------------------------------------------------------------------------------
+3. STEP 2: UNZIP INTO ~/cube_project & VERIFY ALL FILES
+--------------------------------------------------------------------------------
+Run these commands in Ubuntu Terminal (first install unzip if missing):
+
+    sudo apt update && sudo apt install -y unzip
+    rm -rf ~/cube_project
+    unzip ~/Downloads/cube_project*.zip -d ~
+    cd ~/cube_project
+    ls -la
+
+Verify you see all 12 files inside ~/cube_project:
+    COMMANDS.md, INSTRUCTIONS.txt, Makefile, cube.sh, cube_chill.py,
+    cube_core.c, cube_core.h, setup.sh, study_internal.h, study_main.c,
+    study_netfilter.c, study_pomodoro.c
+
+
+--------------------------------------------------------------------------------
+4. STEP 3: ONE-COMMAND SETUP (INSTALL EVERYTHING + COMPILE + ALIAS)
+--------------------------------------------------------------------------------
+Run the included setup script:
+
+    cd ~/cube_project
+    chmod +x setup.sh
+    ./setup.sh
+    source ~/.bashrc
+
+What `./setup.sh` automatically does for you:
+  1. Installs `build-essential`, `linux-headers-$(uname -r)`, `dnsutils`,
+     `unzip`, `playerctl`, `dbus`, and `python3`.
+  2. Installs the Spotify Desktop app via Snap (if not already installed).
+  3. Marks `cube.sh`, `cube_chill.py`, and `setup.sh` as executable.
+  4. Unloads any older test modules and runs `make` to build `cube_core.ko`
+     and `cube_study.ko`.
+  5. Registers the `cube` shortcut in `~/.bashrc` so you can type `cube ...`
+     from ANY folder.
+
+Verify the build succeeded:
+
+    ls -la ~/cube_project/*.ko
+    cube
+
+Expected: `cube_core.ko` and `cube_study.ko` exist, and `cube` prints the
+Usage menu.
+
+(Note: If `insmod` later says "Key was rejected by service", Secure Boot is ON.
+Fix it in VirtualBox: Settings -> System -> untick "Enable EFI".)
+
+
+--------------------------------------------------------------------------------
+5. STEP 4: ONE-TIME SPOTIFY SETUP (FOR MODE 2 - CHILL MODE)
+--------------------------------------------------------------------------------
+1. Make sure VirtualBox audio is enabled so you can hear music:
+     VirtualBox -> Settings -> Audio -> check "Enable Audio Output".
+
+2. Launch Spotify using the VirtualBox-safe GPU flags:
+     spotify --disable-gpu --no-sandbox &
+
+   (Ignore any harmless `libpxbackend` / `libgiolibproxy` warnings in terminal.)
+
+3. Sign in to your Spotify account inside the app.
+
+4. (Optional) Use your own playlist instead of the default Lo-Fi playlist:
+   - In Spotify, open your playlist -> click `...` -> Share -> Copy link.
+   - Copy ONLY the ID between `/playlist/` and `?si=`.
+   - Edit `cube_chill.py` and paste it into `PLAYLIST_ID`:
+       nano ~/cube_project/cube_chill.py
+   - Save & exit nano: Ctrl + O, Enter, Ctrl + X.
+
+5. PRO TIP FOR SPOTIFY FREE ACCOUNTS (INSTANT AUTO-PLAY):
+   On Linux, Spotify sometimes opens a playlist without queuing track 1 on a
+   brand-new launch. Before a live demo:
+   - Open Spotify, click Shuffle + Play on your playlist for 1 second, then
+     click Pause and minimize Spotify.
+   - Now your entire shuffled playlist is loaded in the queue, so every time
+     you run `cube chill` (or tilt left), music starts playing in < 1 second!
+
+
+--------------------------------------------------------------------------------
+6. STEP 5: FULL LIVE TEST WALKTHROUGH (ALL MODES)
+--------------------------------------------------------------------------------
+Open TWO terminal windows (or tabs: Ctrl + Shift + T).
+
+In Terminal 2 (Live Monitor):
+    cube watch
+
+Leave Terminal 2 visible while you run these commands in Terminal 1:
+
+  TEST A - MODE 1: STUDY MODE -> REST MODE (20s Work / 10s Rest)
+    cube start 20 10
+
+    - Terminal 2 shows: CURRENT_MODE=STUDY MODE (counting down from 20).
+    - Flush DNS cache and test blocking during WORK:
+        sudo resolvectl flush-caches
+        nslookup instagram.com     # BLOCKED (times out)
+        nslookup friv.com          # BLOCKED (times out)
+        nslookup youtube.com       # ALLOWED (returns IP)
+        cube log                   # Shows "[STUDY_NF] BLOCKED: ..."
+    - Wait until countdown hits 0 -> Terminal 2 flips to CURRENT_MODE=REST MODE.
+    - Test `nslookup friv.com` during REST -> ALLOWED!
+    - After 10 seconds -> automatically returns to STUDY MODE (blocking ON).
+
+  TEST B - MODE 2: CHILL / SPOTIFY MODE
+    cube chill
+
+    - Terminal 2 switches to:
+        CURRENT_MODE=CHILL MODE
+        MODE=2
+        SPOTIFY=Playing
+        NOW_PLAYING=<Song> - <Artist>
+    - Ubuntu switches to Dark Mode and Spotify starts playing on Shuffle.
+    - Test Spotify commands:
+        cube song
+        cube pause
+        cube play
+        cube next
+        cube prev
+
+  TEST C - MODE 0: NORMAL MODE
+    cube normal
+
+    - Terminal 2 switches to: CURRENT_MODE=NORMAL MODE.
+    - Spotify pauses automatically, Dark Mode turns off, blocking is OFF.
+
+  TEST D - CLEAN STOP & UNLOAD
+    cube stop
+
+    - Stops watcher, pauses Spotify, restores theme, and unloads `cube_study`
+      then `cube_core` cleanly.
+    - Press Ctrl + C in Terminal 2 to close `cube watch`.
+
+See `COMMANDS.md` for the full explanation of every single command!
+
+
+--------------------------------------------------------------------------------
+7. TEAM INTEGRATION NOTES (MALAK & SHAHD)
+--------------------------------------------------------------------------------
+- Module Load Order:   cube_core.ko FIRST  -> cube_study.ko SECOND.
+- Module Unload Order: cube_study FIRST    -> cube_core SECOND.
+
+- Files exposed for Malak's ESP32 LCD bridge & Shahd's Desktop Duck UI:
+    1) /proc/cube_status        -> MODE=0 (Normal) | MODE=1 (Study) | MODE=2 (Chill)
+    2) /proc/cube_study         -> STATE=WORK|REST|IDLE
+                                   REMAINING_SEC=<seconds>
+                                   BLOCKED_COUNT=<count>
+    3) /tmp/cube_now_playing.txt -> "<Song Title> - <Artist>" (updated in Mode 2)
+
+- Swapping in Malak's real cube_core.c:
+    Replace `cube_core.c` and `cube_core.h` with Malak's files and run `make`.
+    Keep the exported symbols: `cube_register_notifier`, `cube_unregister_notifier`,
+    `cube_get_mode`, and `CUBE_MODE_NORMAL=0 / STUDY=1 / EXTRA=2`.
+
+
+--------------------------------------------------------------------------------
+8. QUICK TROUBLESHOOTING
+--------------------------------------------------------------------------------
+- "cube: command not found"
+    Run: source ~/.bashrc   (or run ./cube.sh directly inside ~/cube_project).
+
+- "Spotify window didn't open in VirtualBox"
+    Run: pkill -9 -f spotify && spotify --disable-gpu --no-sandbox &
+
+- "Spotify opens playlist but doesn't start playing"
+    Click Play once in Spotify, pause it (or run `cube normal`), then run
+    `cube chill`. Also check logs: cat /tmp/cube_chill.log
+
+- "Blocked website still resolves in nslookup / browser"
+    1) Check `cube status` shows CURRENT_MODE=STUDY MODE.
+    2) Run `sudo resolvectl flush-caches`.
+    3) In Firefox/Chrome Settings -> Privacy -> turn OFF "DNS over HTTPS".
+
+- "Makefile: missing separator"
+    Lines under `all:` and `clean:` MUST start with a real TAB, not spaces.
+
+- "insmod: File exists"
+    Modules are already loaded. Run `cube stop` first.
+================================================================================
